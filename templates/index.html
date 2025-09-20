@@ -8,7 +8,29 @@
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #121212; color: #e0e0e0; margin: 0; padding: 0; display: flex; justify-content: center; align-items: center; height: 100vh; }
         .container { text-align: center; }
         h1 { color: #ffffff; }
-        .subtitle-box { margin-top: 20px; min-height: 100px; width: 80vw; max-width: 700px; background-color: #1e1e1e; border: 1px solid #333; border-radius: 8px; padding: 20px; font-size: 1.5em; line-height: 1.5; }
+        #subtitles-container {
+            margin-top: 20px;
+            height: 50vh;
+            width: 80vw;
+            max-width: 700px;
+            background-color: #1e1e1e;
+            border: 1px solid #333;
+            border-radius: 8px;
+            padding: 20px;
+            overflow-y: auto;
+            text-align: left;
+        }
+        .subtitle-item {
+            padding: 8px 0;
+            font-size: 1.2em;
+            line-height: 1.4;
+            cursor: pointer; /* Add a pointer cursor to show it's clickable */
+            transition: background-color 0.2s; /* Smooth transition for hover effect */
+        }
+        /* Add a hover effect to give visual feedback */
+        .subtitle-item:hover {
+            background-color: #333;
+        }
         .status { margin-top: 15px; color: #888; }
     </style>
 </head>
@@ -16,40 +38,59 @@
 
     <div class="container">
         <h1>Pi-Scribe</h1>
-        <div class="subtitle-box" id="subtitle-display">
-            <!-- Subtitles will appear here -->
+        <div id="subtitles-container">
+            <!-- Subtitles will be added here dynamically -->
         </div>
         <p class="status" id="status-text">Connecting to server...</p>
     </div>
 
-    <!-- Include the Socket.IO client library -->
     <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
 
     <script>
-        // Connect to the Socket.IO server
         const socket = io();
-        const subtitleDisplay = document.getElementById('subtitle-display');
+        const subtitlesContainer = document.getElementById('subtitles-container');
         const statusText = document.getElementById('status-text');
 
-        // Listen for the 'connect' event
         socket.on('connect', () => {
             console.log('Connected to server!');
             statusText.textContent = 'Connected. Listening for subtitles...';
         });
 
-        // Listen for the 'subtitle' event from the server
         socket.on('subtitle', (data) => {
             console.log('Received subtitle: ', data);
-            // Simply replace the content of the box with the new text
-            subtitleDisplay.textContent = data.text;
+            addSubtitle(data.id, data.text);
         });
         
-        // Listen for the 'disconnect' event
         socket.on('disconnect', () => {
             console.log('Disconnected from server.');
             statusText.textContent = 'Disconnected from server. Please refresh.';
         });
 
+        function addSubtitle(id, text) {
+            const newSubtitle = document.createElement('div');
+            newSubtitle.id = id;
+            newSubtitle.className = 'subtitle-item';
+            newSubtitle.textContent = text;
+            
+            // *** NEW CODE FOR DAY 11 ***
+            // Add the click event listener to the new subtitle element.
+            newSubtitle.addEventListener('click', () => {
+                console.log(`Clicked on subtitle with ID: ${id}`);
+                
+                // Define the message payload
+                const message = {
+                    type: 'highlight',
+                    id: id 
+                };
+                
+                // Send the message back to the server on the 'highlight_request' event
+                socket.emit('highlight_request', message);
+            });
+            // *** END OF NEW CODE ***
+
+            subtitlesContainer.appendChild(newSubtitle);
+            subtitlesContainer.scrollTop = subtitlesContainer.scrollHeight;
+        }
     </script>
 
 </body>
