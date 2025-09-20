@@ -5,94 +5,160 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Pi-Scribe Live Subtitles</title>
     <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #121212; color: #e0e0e0; margin: 0; padding: 0; display: flex; justify-content: center; align-items: center; height: 100vh; }
-        .container { text-align: center; }
-        h1 { color: #ffffff; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #121212;
+            color: #e0e0e0;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            height: 100vh;
+            box-sizing: border-box;
+        }
+        .container {
+            width: 100%;
+            max-width: 800px;
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+        }
+        header {
+            text-align: center;
+            padding-bottom: 20px;
+        }
+        h1 {
+            margin: 0;
+        }
+        #status {
+            color: #888;
+        }
         #subtitles-container {
-            margin-top: 20px;
-            height: 50vh;
-            width: 80vw;
-            max-width: 700px;
+            flex-grow: 1;
             background-color: #1e1e1e;
-            border: 1px solid #333;
             border-radius: 8px;
             padding: 20px;
             overflow-y: auto;
-            text-align: left;
+            border: 1px solid #333;
         }
-        .subtitle-item {
-            padding: 8px 0;
-            font-size: 1.2em;
-            line-height: 1.4;
-            cursor: pointer; /* Add a pointer cursor to show it's clickable */
-            transition: background-color 0.2s; /* Smooth transition for hover effect */
+        .subtitle {
+            padding: 12px;
+            border-radius: 6px;
+            margin-bottom: 8px;
+            cursor: pointer;
+            transition: background-color 0.3s ease;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
         }
-        /* Add a hover effect to give visual feedback */
-        .subtitle-item:hover {
-            background-color: #333;
+        .subtitle:hover {
+            background-color: #3a3a3a;
         }
-        .status { margin-top: 15px; color: #888; }
+        .subtitle.highlighted {
+            background-color: #334b6a;
+            font-weight: bold;
+        }
+        .highlight-count {
+            background-color: #4a5c77;
+            color: #fff;
+            border-radius: 10px;
+            padding: 2px 8px;
+            font-size: 0.8em;
+            font-weight: bold;
+            min-width: 12px;
+            text-align: center;
+        }
     </style>
 </head>
 <body>
-
     <div class="container">
-        <h1>Pi-Scribe</h1>
+        <header>
+            <h1>Pi-Scribe Live Subtitles</h1>
+            <p id="status">Connecting...</p>
+        </header>
         <div id="subtitles-container">
             <!-- Subtitles will be added here dynamically -->
         </div>
-        <p class="status" id="status-text">Connecting to server...</p>
     </div>
 
     <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
-
     <script>
-        const socket = io();
+        const statusDisplay = document.getElementById('status');
         const subtitlesContainer = document.getElementById('subtitles-container');
-        const statusText = document.getElementById('status-text');
+        const socket = io();
 
         socket.on('connect', () => {
-            console.log('Connected to server!');
-            statusText.textContent = 'Connected. Listening for subtitles...';
+            statusDisplay.textContent = 'Connected and Listening';
+            statusDisplay.style.color = '#4caf50';
+        });
+
+        socket.on('disconnect', () => {
+            statusDisplay.textContent = 'Disconnected';
+            statusDisplay.style.color = '#f44336';
         });
 
         socket.on('subtitle', (data) => {
-            console.log('Received subtitle: ', data);
             addSubtitle(data.id, data.text);
         });
         
-        socket.on('disconnect', () => {
-            console.log('Disconnected from server.');
-            statusText.textContent = 'Disconnected from server. Please refresh.';
+        socket.on('highlight_update', (data) => {
+            updateHighlight(data.id, data.count);
+        });
+
+        // Listen for the one-time history event when we first connect
+        socket.on('history', (data) => {
+            console.log('Received history:', data);
+            // Clear any existing subtitles to prevent duplicates
+            subtitlesContainer.innerHTML = '';
+            
+            // Populate the page with historical subtitles
+            data.subtitles.forEach(subtitle => {
+                addSubtitle(subtitle.id, subtitle.text);
+            });
+            
+            // Apply any historical highlights
+            for (const id in data.highlights) {
+                updateHighlight(id, data.highlights[id]);
+            }
         });
 
         function addSubtitle(id, text) {
-            const newSubtitle = document.createElement('div');
-            newSubtitle.id = id;
-            newSubtitle.className = 'subtitle-item';
-            newSubtitle.textContent = text;
-            
-            // *** NEW CODE FOR DAY 11 ***
-            // Add the click event listener to the new subtitle element.
-            newSubtitle.addEventListener('click', () => {
-                console.log(`Clicked on subtitle with ID: ${id}`);
-                
-                // Define the message payload
-                const message = {
-                    type: 'highlight',
-                    id: id 
-                };
-                
-                // Send the message back to the server on the 'highlight_request' event
-                socket.emit('highlight_request', message);
-            });
-            // *** END OF NEW CODE ***
+            const subtitleDiv = document.createElement('div');
+            subtitleDiv.className = 'subtitle';
+            subtitleDiv.id = `sub-${id}`;
 
-            subtitlesContainer.appendChild(newSubtitle);
+            const textSpan = document.createElement('span');
+            textSpan.textContent = text;
+            
+            const countSpan = document.createElement('span');
+            countSpan.className = 'highlight-count';
+            countSpan.id = `count-${id}`;
+
+            subtitleDiv.onclick = () => {
+                socket.emit('highlight_request', { type: 'highlight', id: id });
+            };
+            
+            subtitleDiv.appendChild(textSpan);
+            subtitleDiv.appendChild(countSpan);
+            subtitlesContainer.appendChild(subtitleDiv);
+
             subtitlesContainer.scrollTop = subtitlesContainer.scrollHeight;
         }
-    </script>
 
+        function updateHighlight(id, count) {
+            const subtitleElement = document.getElementById(`sub-${id}`);
+            const countElement = document.getElementById(`count-${id}`);
+
+            if (subtitleElement && countElement) {
+                subtitleElement.classList.add('highlighted');
+                countElement.textContent = count;
+            } else {
+                console.warn(`Could not find elements for subtitle ID: ${id}`);
+            }
+        }
+
+    </script>
 </body>
 </html>
 
