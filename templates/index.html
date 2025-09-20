@@ -3,60 +3,55 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Socket.IO Test Client</title>
+    <title>Pi-Scribe Live Subtitles</title>
     <style>
-        body { font-family: sans-serif; background-color: #f0f0f0; }
-        .container { max-width: 500px; margin: 50px auto; padding: 20px; background-color: #fff; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
-        input { width: 70%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; }
-        button { padding: 8px 12px; border: none; background-color: #007bff; color: white; border-radius: 4px; cursor: pointer; }
-        #log { margin-top: 20px; padding: 10px; border: 1px solid #eee; height: 150px; overflow-y: scroll; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #121212; color: #e0e0e0; margin: 0; padding: 0; display: flex; justify-content: center; align-items: center; height: 100vh; }
+        .container { text-align: center; }
+        h1 { color: #ffffff; }
+        .subtitle-box { margin-top: 20px; min-height: 100px; width: 80vw; max-width: 700px; background-color: #1e1e1e; border: 1px solid #333; border-radius: 8px; padding: 20px; font-size: 1.5em; line-height: 1.5; }
+        .status { margin-top: 15px; color: #888; }
     </style>
 </head>
 <body>
 
     <div class="container">
-        <h1>Socket.IO Test Client</h1>
-        <input type="text" id="message-input" placeholder="Type a message...">
-        <button id="send-button">Send</button>
-        <h3>Log:</h3>
-        <div id="log"></div>
+        <h1>Pi-Scribe</h1>
+        <div class="subtitle-box" id="subtitle-display">
+            <!-- Subtitles will appear here -->
+        </div>
+        <p class="status" id="status-text">Connecting to server...</p>
     </div>
 
-    <!-- 1. Include the Socket.IO client library -->
+    <!-- Include the Socket.IO client library -->
     <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
 
     <script>
-        // 2. Connect to the Socket.IO server
-        //    It automatically connects to the server that served this page.
+        // Connect to the Socket.IO server
         const socket = io();
-        const log = document.getElementById('log');
+        const subtitleDisplay = document.getElementById('subtitle-display');
+        const statusText = document.getElementById('status-text');
 
-        // 3. Listen for the 'connect' event
+        // Listen for the 'connect' event
         socket.on('connect', () => {
             console.log('Connected to server!');
-            log.innerHTML += '<p><em>Connected to server!</em></p>';
+            statusText.textContent = 'Connected. Listening for subtitles...';
         });
 
-        // 4. Listen for the 'response' event from the server
-        socket.on('response', (data) => {
-            console.log('Server sent response: ', data);
-            log.innerHTML += `<p><strong>Server Response:</strong> ${data}</p>`;
+        // Listen for the 'subtitle' event from the server
+        socket.on('subtitle', (data) => {
+            console.log('Received subtitle: ', data);
+            // Simply replace the content of the box with the new text
+            subtitleDisplay.textContent = data.text;
+        });
+        
+        // Listen for the 'disconnect' event
+        socket.on('disconnect', () => {
+            console.log('Disconnected from server.');
+            statusText.textContent = 'Disconnected from server. Please refresh.';
         });
 
-        // 5. Send a message when the button is clicked
-        const sendButton = document.getElementById('send-button');
-        const messageInput = document.getElementById('message-input');
-
-        sendButton.addEventListener('click', () => {
-            const message = messageInput.value;
-            if (message) {
-                // Emits the 'message' event to the server with the input's content
-                socket.emit('message', message);
-                log.innerHTML += `<p><strong>You sent:</strong> ${message}</p>`;
-                messageInput.value = '';
-            }
-        });
     </script>
 
 </body>
 </html>
+
