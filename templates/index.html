@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Socket.IO Test Client</title>
+    <style>
+        body { font-family: sans-serif; background-color: #f0f0f0; }
+        .container { max-width: 500px; margin: 50px auto; padding: 20px; background-color: #fff; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        input { width: 70%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; }
+        button { padding: 8px 12px; border: none; background-color: #007bff; color: white; border-radius: 4px; cursor: pointer; }
+        #log { margin-top: 20px; padding: 10px; border: 1px solid #eee; height: 150px; overflow-y: scroll; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>Socket.IO Test Client</h1>
+        <input type="text" id="message-input" placeholder="Type a message...">
+        <button id="send-button">Send</button>
+        <h3>Log:</h3>
+        <div id="log"></div>
+    </div>
+
+    <!-- 1. Include the Socket.IO client library -->
+    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+
+    <script>
+        // 2. Connect to the Socket.IO server
+        //    It automatically connects to the server that served this page.
+        const socket = io();
+        const log = document.getElementById('log');
+
+        // 3. Listen for the 'connect' event
+        socket.on('connect', () => {
+            console.log('Connected to server!');
+            log.innerHTML += '<p><em>Connected to server!</em></p>';
+        });
+
+        // 4. Listen for the 'response' event from the server
+        socket.on('response', (data) => {
+            console.log('Server sent response: ', data);
+            log.innerHTML += `<p><strong>Server Response:</strong> ${data}</p>`;
+        });
+
+        // 5. Send a message when the button is clicked
+        const sendButton = document.getElementById('send-button');
+        const messageInput = document.getElementById('message-input');
+
+        sendButton.addEventListener('click', () => {
+            const message = messageInput.value;
+            if (message) {
+                // Emits the 'message' event to the server with the input's content
+                socket.emit('message', message);
+                log.innerHTML += `<p><strong>You sent:</strong> ${message}</p>`;
+                messageInput.value = '';
+            }
+        });
+    </script>
+
+</body>
+</html>
