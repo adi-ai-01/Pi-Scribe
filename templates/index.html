@@ -3,160 +3,199 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pi-Scribe Live Subtitles</title>
+    <title>Pi-Scribe Live Heatmap</title>
     <style>
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-            background-color: #121212;
-            color: #e0e0e0;
-            margin: 0;
-            padding: 20px;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            height: 100vh;
-            box-sizing: border-box;
-        }
-        .container {
-            width: 100%;
-            max-width: 800px;
-            display: flex;
-            flex-direction: column;
-            height: 100%;
-        }
-        header {
-            text-align: center;
-            padding-bottom: 20px;
-        }
-        h1 {
-            margin: 0;
-        }
-        #status {
-            color: #888;
-        }
-        #subtitles-container {
-            flex-grow: 1;
-            background-color: #1e1e1e;
-            border-radius: 8px;
-            padding: 20px;
+        body { font-family: sans-serif; background-color: #1a1a1a; color: #e0e0e0; margin: 0; }
+        .container { display: flex; flex-direction: column; max-width: 1200px; margin: 20px auto; padding: 20px; gap: 20px;}
+        .main-content { flex: 2; background-color: #2a2a2a; border-radius: 8px; padding: 20px; box-shadow: 0 0 15px rgba(0,0,0,0.5); }
+        .ai-sidebar { flex: 1; background-color: #2a2a2a; border-radius: 8px; padding: 20px; box-shadow: 0 0 15px rgba(0,0,0,0.5); display: flex; flex-direction: column; gap: 20px;}
+        @media (min-width: 900px) { .container { flex-direction: row; } }
+
+        h1, h2 { color: #4CAF50; text-align: center; }
+        h2 { margin-top: 0; border-bottom: 1px solid #444; padding-bottom: 10px;}
+        #status { text-align: center; margin-bottom: 20px; font-style: italic; color: #aaa; }
+
+        #subtitles-container, .questions-container {
+            height: 60vh;
             overflow-y: auto;
-            border: 1px solid #333;
+            border: 1px solid #444;
+            padding: 15px;
+            border-radius: 5px;
+            background-color: #1e1e1e;
         }
-        .subtitle {
-            padding: 12px;
-            border-radius: 6px;
+        .questions-container { height: 26vh; }
+        .ai-question {
+            background-color: #333;
+            padding: 10px;
+            border-radius: 4px;
             margin-bottom: 8px;
-            cursor: pointer;
-            transition: background-color 0.3s ease;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
+            font-size: 0.9em;
         }
-        .subtitle:hover {
-            background-color: #3a3a3a;
+
+        .subtitle-line { margin-bottom: 12px; padding: 8px; border-radius: 4px; line-height: 1.6; }
+        .word { cursor: pointer; padding: 2px 3px; border-radius: 3px; transition: background-color 0.3s ease; }
+        .word:hover { background-color: rgba(100, 100, 255, 0.3); }
+        .highlighted-by-user { border-bottom: 2px solid #4CAF50; }
+
+        /* Custom Context Menu */
+        .context-menu {
+            position: absolute;
+            display: none;
+            background-color: #333;
+            border: 1px solid #555;
+            border-radius: 5px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.5);
+            z-index: 1000;
         }
-        .subtitle.highlighted {
-            background-color: #334b6a;
-            font-weight: bold;
-        }
-        .highlight-count {
-            background-color: #4a5c77;
-            color: #fff;
-            border-radius: 10px;
-            padding: 2px 8px;
-            font-size: 0.8em;
-            font-weight: bold;
-            min-width: 12px;
-            text-align: center;
-        }
+        .context-menu ul { list-style: none; padding: 5px 0; margin: 0; }
+        .context-menu ul li { padding: 8px 15px; cursor: pointer; }
+        .context-menu ul li:hover { background-color: #4CAF50; }
     </style>
 </head>
 <body>
     <div class="container">
-        <header>
-            <h1>Pi-Scribe Live Subtitles</h1>
-            <p id="status">Connecting...</p>
-        </header>
-        <div id="subtitles-container">
-            <!-- Subtitles will be added here dynamically -->
+        <div class="main-content">
+            <h1>Pi-Scribe Live Heatmap</h1>
+            <div id="status">Connecting...</div>
+            <div id="subtitles-container"></div>
         </div>
+        <div class="ai-sidebar">
+            <div class="ai-section">
+                <h2>AI Suggested Questions</h2>
+                <div id="ai-suggestions-container" class="questions-container"></div>
+            </div>
+            <div class="ai-section">
+                <h2>Popular Questions</h2>
+                <div id="popular-questions-container" class="questions-container"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Hidden context menu template -->
+    <div id="context-menu" class="context-menu">
+        <ul>
+            <li id="generate-question-option">Generate question</li>
+        </ul>
     </div>
 
     <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
     <script>
-        const statusDisplay = document.getElementById('status');
+        const statusDiv = document.getElementById('status');
         const subtitlesContainer = document.getElementById('subtitles-container');
+        const aiSuggestionsContainer = document.getElementById('ai-suggestions-container');
+        const contextMenu = document.getElementById('context-menu');
+        const generateQuestionOption = document.getElementById('generate-question-option');
         const socket = io();
 
-        socket.on('connect', () => {
-            statusDisplay.textContent = 'Connected and Listening';
-            statusDisplay.style.color = '#4caf50';
-        });
+        let contextMenuTargetWord = null;
 
-        socket.on('disconnect', () => {
-            statusDisplay.textContent = 'Disconnected';
-            statusDisplay.style.color = '#f44336';
-        });
-
-        socket.on('subtitle', (data) => {
-            addSubtitle(data.id, data.text);
-        });
+        // --- Connection Handling ---
+        socket.on('connect', () => { statusDiv.textContent = 'Connected and Listening...';});
+        socket.on('disconnect', () => { statusDiv.textContent = 'Disconnected...'; });
         
-        socket.on('highlight_update', (data) => {
-            updateHighlight(data.id, data.count);
-        });
+        // --- Core Functions ---
+        function addSubtitle(subtitleData) {
+            const lineDiv = document.createElement('div');
+            lineDiv.className = 'subtitle-line';
+            lineDiv.id = `sub-${subtitleData.id}`;
 
-        // Listen for the one-time history event when we first connect
-        socket.on('history', (data) => {
-            console.log('Received history:', data);
-            // Clear any existing subtitles to prevent duplicates
-            subtitlesContainer.innerHTML = '';
-            
-            // Populate the page with historical subtitles
-            data.subtitles.forEach(subtitle => {
-                addSubtitle(subtitle.id, subtitle.text);
+            subtitleData.words.forEach((word, index) => {
+                const wordSpan = document.createElement('span');
+                wordSpan.className = 'word';
+                wordSpan.id = `word-${subtitleData.id}-${index}`;
+                wordSpan.textContent = word;
+                wordSpan.dataset.subtitleId = subtitleData.id;
+                wordSpan.dataset.wordIndex = index;
+                
+                wordSpan.addEventListener('click', handleWordClick);
+                wordSpan.addEventListener('contextmenu', showContextMenu); 
+
+                lineDiv.appendChild(wordSpan);
+                lineDiv.appendChild(document.createTextNode(' '));
             });
-            
-            // Apply any historical highlights
-            for (const id in data.highlights) {
-                updateHighlight(id, data.highlights[id]);
-            }
-        });
 
-        function addSubtitle(id, text) {
-            const subtitleDiv = document.createElement('div');
-            subtitleDiv.className = 'subtitle';
-            subtitleDiv.id = `sub-${id}`;
-
-            const textSpan = document.createElement('span');
-            textSpan.textContent = text;
-            
-            const countSpan = document.createElement('span');
-            countSpan.className = 'highlight-count';
-            countSpan.id = `count-${id}`;
-
-            subtitleDiv.onclick = () => {
-                socket.emit('highlight_request', { type: 'highlight', id: id });
-            };
-            
-            subtitleDiv.appendChild(textSpan);
-            subtitleDiv.appendChild(countSpan);
-            subtitlesContainer.appendChild(subtitleDiv);
-
+            subtitlesContainer.appendChild(lineDiv);
             subtitlesContainer.scrollTop = subtitlesContainer.scrollHeight;
         }
+        
+        function handleWordClick(event) {
+            const wordSpan = event.target;
+            if (wordSpan.classList.contains('highlighted-by-user')) { return; }
+            wordSpan.classList.add('highlighted-by-user');
+            socket.emit('highlight_request', {
+                subtitle_id: wordSpan.dataset.subtitleId,
+                word_index: parseInt(wordSpan.dataset.wordIndex, 10)
+            });
+        }
 
-        function updateHighlight(id, count) {
-            const subtitleElement = document.getElementById(`sub-${id}`);
-            const countElement = document.getElementById(`count-${id}`);
-
-            if (subtitleElement && countElement) {
-                subtitleElement.classList.add('highlighted');
-                countElement.textContent = count;
-            } else {
-                console.warn(`Could not find elements for subtitle ID: ${id}`);
+        function updateHighlight(subtitleId, wordIndex, count) {
+            const wordSpan = document.getElementById(`word-${subtitleId}-${wordIndex}`);
+            if (wordSpan) {
+                const intensity = Math.min(count, 10) / 10.0;
+                wordSpan.style.backgroundColor = `rgba(76, 175, 80, ${intensity})`;
             }
         }
+        
+        // --- NEW AI Question Function ---
+        function addAiSuggestion(questionData) {
+            const questionDiv = document.createElement('div');
+            questionDiv.className = 'ai-question';
+            questionDiv.id = `ai-q-${questionData.id}`;
+            questionDiv.textContent = questionData.text;
+            // Prepend to show newest questions first
+            aiSuggestionsContainer.prepend(questionDiv);
+        }
+
+        // --- Context Menu Functions ---
+        function showContextMenu(event) {
+            event.preventDefault(); 
+            contextMenuTargetWord = event.target; 
+            contextMenu.style.display = 'block';
+            contextMenu.style.left = `${event.pageX}px`;
+            contextMenu.style.top = `${event.pageY}px`;
+        }
+
+        function hideContextMenu() {
+            contextMenu.style.display = 'none';
+            contextMenuTargetWord = null;
+        }
+        
+        window.addEventListener('click', hideContextMenu);
+
+        generateQuestionOption.addEventListener('click', () => {
+            if (contextMenuTargetWord) {
+                socket.emit('manual_question_request', {
+                    subtitle_id: contextMenuTargetWord.dataset.subtitleId,
+                    word_index: parseInt(contextMenuTargetWord.dataset.wordIndex, 10),
+                    word_text: contextMenuTargetWord.textContent
+                });
+            }
+        });
+        
+        // --- Socket Event Listeners ---
+        socket.on('subtitle', addSubtitle);
+        socket.on('highlight_update', (data) => updateHighlight(data.subtitle_id, data.word_index, data.count));
+        
+        // --- MODIFIED LISTENER FOR DEBUGGING ---
+        socket.on('new_ai_question', (questionData) => {
+            console.log('Received new AI question from server:', questionData); // This is the new debug line
+            addAiSuggestion(questionData);
+        });
+        
+        socket.on('history', (data) => {
+            subtitlesContainer.innerHTML = ''; 
+            aiSuggestionsContainer.innerHTML = '';
+
+            data.subtitles.forEach(addSubtitle);
+            data.ai_questions.forEach(addAiSuggestion);
+            
+            for (const subId in data.highlights) {
+                for (const wordIdx in data.highlights[subId]) {
+                    const count = data.highlights[subId][wordIdx].length;
+                    updateHighlight(subId, wordIdx, count);
+                }
+            }
+        });
 
     </script>
 </body>
